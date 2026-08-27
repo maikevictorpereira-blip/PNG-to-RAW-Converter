@@ -1,0 +1,1957 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>RAW Image Viewer, Editor & Converter</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    background: #151515;
+    color: #eee;
+    font-family: Arial, sans-serif;
+}
+
+header {
+    padding: 15px;
+    background: #222;
+    border-bottom: 1px solid #444;
+}
+
+h1 {
+    margin: 0 0 5px;
+    font-size: 22px;
+}
+
+header p {
+    margin: 0;
+    color: #aaa;
+}
+
+.toolbar {
+    padding: 10px;
+    background: #202020;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    border-bottom: 1px solid #444;
+}
+
+button,
+select,
+input {
+    background: #303030;
+    color: white;
+    border: 1px solid #555;
+    border-radius: 4px;
+    padding: 7px;
+}
+
+button {
+    cursor: pointer;
+}
+
+button:hover {
+    background: #404040;
+}
+
+input[type="number"] {
+    width: 85px;
+}
+
+input[type="color"] {
+    padding: 2px;
+    width: 50px;
+    height: 34px;
+}
+
+.main {
+    display: grid;
+    grid-template-columns: 300px 1fr 300px;
+    min-height: calc(100vh - 130px);
+}
+
+.panel {
+    padding: 12px;
+    background: #1c1c1c;
+    border-right: 1px solid #444;
+    overflow-y: auto;
+}
+
+.panel.right {
+    border-right: 0;
+    border-left: 1px solid #444;
+}
+
+.panel h2 {
+    font-size: 15px;
+    margin: 8px 0;
+    color: #ddd;
+}
+
+.row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin-bottom: 8px;
+}
+
+.row label {
+    flex: 1;
+}
+
+.viewer {
+    position: relative;
+    overflow: auto;
+    background-color: #252525;
+
+    background-image:
+        linear-gradient(45deg, #303030 25%, transparent 25%),
+        linear-gradient(-45deg, #303030 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #303030 75%),
+        linear-gradient(-45deg, transparent 75%, #303030 75%);
+
+    background-size: 20px 20px;
+    background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+}
+
+.canvasWrap {
+    padding: 30px;
+    min-width: 100%;
+    min-height: 100%;
+    display: flex;
+    align-items: flex-start;
+    justify-content: flex-start;
+}
+
+#canvas {
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    border: 1px solid #777;
+    background: transparent;
+}
+
+.status {
+    padding: 8px;
+    background: #111;
+    color: #aaa;
+    font-size: 12px;
+    border-top: 1px solid #444;
+}
+
+.hex {
+    width: 100%;
+    height: 220px;
+    resize: vertical;
+    background: #101010;
+    color: #8f8;
+    font-family: monospace;
+    font-size: 12px;
+    border: 1px solid #444;
+    padding: 8px;
+}
+
+.palette {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    gap: 3px;
+}
+
+.paletteColor {
+    height: 25px;
+    border: 1px solid #777;
+    cursor: pointer;
+}
+
+.info {
+    background: #111;
+    border: 1px solid #444;
+    padding: 8px;
+    font-family: monospace;
+    font-size: 12px;
+    white-space: pre-wrap;
+}
+
+.drop {
+    border: 2px dashed #555;
+    padding: 20px 8px;
+    text-align: center;
+    color: #aaa;
+    margin-bottom: 10px;
+}
+
+.drop.drag {
+    border-color: #fff;
+    color: white;
+}
+
+@media(max-width: 1000px) {
+    .main {
+        grid-template-columns: 240px 1fr;
+    }
+
+    .panel.right {
+        display: none;
+    }
+}
+
+@media(max-width: 700px) {
+    .main {
+        grid-template-columns: 1fr;
+    }
+
+    .panel {
+        border-right: 0;
+        border-bottom: 1px solid #444;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+    <h1>RAW Image Viewer, Editor & Converter</h1>
+    <p>Binary image viewer with multiple pixel formats, endian modes and swizzlers</p>
+</header>
+
+<div class="toolbar">
+
+    <input id="fileInput" type="file">
+
+    <button onclick="loadFile()">Load File</button>
+
+    <button onclick="createBlank()">New Image</button>
+
+    <button onclick="exportPNG()">Export PNG</button>
+
+    <button onclick="exportRAW()">Export RAW</button>
+
+    <button onclick="resetImage()">Reset</button>
+
+</div>
+
+<div class="main">
+
+<!-- LEFT PANEL -->
+
+<div class="panel">
+
+<h2>Image</h2>
+
+<div class="row">
+<label>Width</label>
+<input id="width" type="number" value="256" min="1">
+</div>
+
+<div class="row">
+<label>Height</label>
+<input id="height" type="number" value="256" min="1">
+</div>
+
+<h2>Pixel Format</h2>
+
+<select id="format" style="width:100%">
+
+<option>RGBA8888</option>
+<option>BGRA8888</option>
+<option>ABGR8888</option>
+<option>ARGB8888</option>
+
+<option>RGBA5551</option>
+<option>BGRA5551</option>
+<option>ABGR1555</option>
+<option>ARGB1555</option>
+
+<option>LA44</option>
+<option>LA88</option>
+
+<option>IA4</option>
+<option>IA8</option>
+<option>IA16</option>
+
+<option>PAL4</option>
+<option>PAL8</option>
+
+<option>RGBA4444</option>
+<option>BGRA4444</option>
+<option>ABGR4444</option>
+<option>ARGB4444</option>
+
+</select>
+
+<h2>Byte Order</h2>
+
+<select id="endian" style="width:100%">
+<option value="little">Little Endian</option>
+<option value="big">Big Endian</option>
+</select>
+
+<h2>Swizzling</h2>
+
+<select id="swizzle" style="width:100%">
+<option value="linear">Linear</option>
+<option value="morton">Morton / Z-Order</option>
+<option value="tile4">4 x 4 Tiles</option>
+<option value="tile8">8 x 8 Tiles</option>
+<option value="column">Column Major</option>
+<option value="row">Row Major</option>
+</select>
+
+<button onclick="refresh()" style="width:100%;margin-top:8px">
+Apply Format
+</button>
+
+<h2>Editing</h2>
+
+<button onclick="flipH()">Flip Horizontal</button>
+<button onclick="flipV()">Flip Vertical</button>
+<button onclick="rotate90()">Rotate 90°</button>
+<button onclick="invert()">Invert</button>
+<button onclick="grayscale()">Grayscale</button>
+
+<h2>Zoom</h2>
+
+<div class="row">
+<label>Zoom</label>
+<input id="zoom" type="range" min="1" max="32" value="4">
+</div>
+
+<h2>Transparency</h2>
+
+<label>
+<input type="checkbox" id="checker" checked>
+Checkerboard
+</label>
+
+<h2>Pixel Editor</h2>
+
+<div class="row">
+<label>Color</label>
+<input id="pixelColor" type="color" value="#ff0000">
+</div>
+
+<div class="row">
+<label>Alpha</label>
+<input id="pixelAlpha" type="number" value="255" min="0" max="255">
+</div>
+
+<button onclick="enablePaint()">Paint Mode</button>
+
+</div>
+
+
+<!-- CENTER -->
+
+<div class="viewer" id="viewer">
+
+<div class="canvasWrap">
+
+<canvas id="canvas" width="256" height="256"></canvas>
+
+</div>
+
+</div>
+
+
+<!-- RIGHT PANEL -->
+
+<div class="panel right">
+
+<h2>File Information</h2>
+
+<div id="info" class="info">
+No file loaded.
+</div>
+
+<h2>RAW Hexadecimal</h2>
+
+<textarea id="hex" class="hex" readonly></textarea>
+
+<h2>Palette</h2>
+
+<div class="row">
+<label>Palette Color</label>
+<input id="paletteColor" type="color" value="#ffffff">
+</div>
+
+<div class="row">
+<label>Index</label>
+<input id="paletteIndex" type="number" value="0" min="0" max="255">
+</div>
+
+<button onclick="setPaletteColor()">
+Set Palette Color
+</button>
+
+<div id="palette" class="palette"></div>
+
+<h2>Drop RAW File</h2>
+
+<div id="drop" class="drop">
+Drop RAW file here
+</div>
+
+</div>
+
+</div>
+
+<div class="status" id="status">
+Ready.
+</div>
+
+
+<script>
+
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+
+let rawBytes = new Uint8Array();
+let imageData = null;
+let originalImage = null;
+
+let paintMode = false;
+
+let palette = new Array(256);
+
+for(let i = 0; i < 256; i++) {
+    palette[i] = [i, i, i, 255];
+}
+
+
+/* -------------------------------------------------------
+   FILE LOADING
+------------------------------------------------------- */
+
+function loadFile() {
+
+    const input = document.getElementById("fileInput");
+
+    if(!input.files.length) {
+        alert("Select a file first.");
+        return;
+    }
+
+    const file = input.files[0];
+
+    const reader = new FileReader();
+
+    reader.onload = function(e) {
+
+        const bytes = new Uint8Array(e.target.result);
+
+        rawBytes = bytes;
+
+        if(file.type.startsWith("image/")) {
+
+            const blob = new Blob([bytes], {type:file.type});
+
+            const url = URL.createObjectURL(blob);
+
+            const img = new Image();
+
+            img.onload = function() {
+
+                document.getElementById("width").value = img.width;
+                document.getElementById("height").value = img.height;
+
+                canvas.width = img.width;
+                canvas.height = img.height;
+
+                ctx.drawImage(img,0,0);
+
+                imageData = ctx.getImageData(
+                    0,
+                    0,
+                    canvas.width,
+                    canvas.height
+                );
+
+                originalImage = new ImageData(
+                    new Uint8ClampedArray(imageData.data),
+                    imageData.width,
+                    imageData.height
+                );
+
+                updateInfo(file.name, bytes.length);
+
+                updateHex(bytes);
+
+                status("Image loaded.");
+
+                URL.revokeObjectURL(url);
+            };
+
+            img.src = url;
+
+        } else {
+
+            refresh();
+
+            updateInfo(file.name, bytes.length);
+
+            updateHex(bytes);
+
+        }
+
+    };
+
+    reader.readAsArrayBuffer(file);
+}
+
+
+/* -------------------------------------------------------
+   CREATE IMAGE
+------------------------------------------------------- */
+
+function createBlank() {
+
+    const w = Number(document.getElementById("width").value);
+    const h = Number(document.getElementById("height").value);
+
+    canvas.width = w;
+    canvas.height = h;
+
+    ctx.clearRect(0,0,w,h);
+
+    imageData = ctx.createImageData(w,h);
+
+    for(let i=0;i<imageData.data.length;i+=4) {
+
+        imageData.data[i] = 0;
+        imageData.data[i+1] = 0;
+        imageData.data[i+2] = 0;
+        imageData.data[i+3] = 255;
+
+    }
+
+    ctx.putImageData(imageData,0,0);
+
+    originalImage = new ImageData(
+        new Uint8ClampedArray(imageData.data),
+        w,
+        h
+    );
+
+    status("New image created.");
+}
+
+
+/* -------------------------------------------------------
+   FORMAT HELPERS
+------------------------------------------------------- */
+
+function read16(bytes, offset, endian) {
+
+    if(offset + 1 >= bytes.length)
+        return 0;
+
+    if(endian === "little") {
+
+        return bytes[offset] |
+              (bytes[offset+1] << 8);
+
+    } else {
+
+        return (bytes[offset] << 8) |
+              bytes[offset+1];
+
+    }
+
+}
+
+
+function write16(value, endian) {
+
+    value &= 0xffff;
+
+    if(endian === "little") {
+
+        return [
+            value & 255,
+            (value >> 8) & 255
+        ];
+
+    } else {
+
+        return [
+            (value >> 8) & 255,
+            value & 255
+        ];
+
+    }
+
+}
+
+
+function expand4(v) {
+    return (v << 4) | v;
+}
+
+function expand5(v) {
+    return (v << 3) | (v >> 2);
+}
+
+function pack5(v) {
+    return Math.round(v * 31 / 255);
+}
+
+function pack4(v) {
+    return Math.round(v * 15 / 255);
+}
+
+
+/* -------------------------------------------------------
+   PIXEL COUNT
+------------------------------------------------------- */
+
+function bytesPerPixel(format) {
+
+    switch(format) {
+
+        case "RGBA8888":
+        case "BGRA8888":
+        case "ABGR8888":
+        case "ARGB8888":
+        case "LA88":
+        case "IA8":
+        case "IA16":
+        case "RGBA5551":
+        case "BGRA5551":
+        case "ABGR1555":
+        case "ARGB1555":
+        case "RGBA4444":
+        case "BGRA4444":
+        case "ABGR4444":
+        case "ARGB4444":
+            return 2;
+
+        case "LA44":
+        case "IA4":
+            return 1;
+
+        case "PAL4":
+            return 0.5;
+
+        case "PAL8":
+            return 1;
+
+        default:
+            return 4;
+    }
+
+}
+
+
+/* -------------------------------------------------------
+   SWIZZLING
+------------------------------------------------------- */
+
+function morton2D(x,y) {
+
+    function part1(n) {
+
+        n &= 0xffff;
+
+        n = (n | (n << 8)) & 0x00FF00FF;
+        n = (n | (n << 4)) & 0x0F0F0F0F;
+        n = (n | (n << 2)) & 0x33333333;
+        n = (n | (n << 1)) & 0x55555555;
+
+        return n;
+
+    }
+
+    return part1(x) | (part1(y) << 1);
+}
+
+
+function getPixelOrder(w,h,type) {
+
+    let order = [];
+
+    if(type === "linear" || type === "row") {
+
+        for(let y=0;y<h;y++)
+            for(let x=0;x<w;x++)
+                order.push(y*w+x);
+
+    }
+
+    else if(type === "column") {
+
+        for(let x=0;x<w;x++)
+            for(let y=0;y<h;y++)
+                order.push(y*w+x);
+
+    }
+
+    else if(type === "morton") {
+
+        let max = Math.max(w,h);
+
+        let list = [];
+
+        for(let y=0;y<h;y++) {
+
+            for(let x=0;x<w;x++) {
+
+                list.push({
+                    index:y*w+x,
+                    order:morton2D(x,y)
+                });
+
+            }
+
+        }
+
+        list.sort((a,b)=>a.order-b.order);
+
+        order = list.map(v=>v.index);
+
+    }
+
+    else if(type === "tile4" || type === "tile8") {
+
+        const tile = type === "tile4" ? 4 : 8;
+
+        for(let ty=0;ty<h;ty+=tile) {
+
+            for(let tx=0;tx<w;tx+=tile) {
+
+                for(let y=0;y<tile;y++) {
+
+                    for(let x=0;x<tile;x++) {
+
+                        let px=tx+x;
+                        let py=ty+y;
+
+                        if(px<w && py<h)
+                            order.push(py*w+px);
+
+                    }
+
+                }
+
+            }
+
+        }
+
+    }
+
+    return order;
+}
+
+
+/* -------------------------------------------------------
+   RAW -> RGBA
+------------------------------------------------------- */
+
+function decodeRAW(bytes) {
+
+    const w = Number(document.getElementById("width").value);
+    const h = Number(document.getElementById("height").value);
+
+    const format = document.getElementById("format").value;
+    const endian = document.getElementById("endian").value;
+    const swizzle = document.getElementById("swizzle").value;
+
+    const output = new Uint8ClampedArray(w*h*4);
+
+    const order = getPixelOrder(w,h,swizzle);
+
+    let offset = 0;
+
+    for(let p=0;p<order.length;p++) {
+
+        const dst = order[p];
+
+        let r=0;
+        let g=0;
+        let b=0;
+        let a=255;
+
+        if(format === "RGBA8888") {
+
+            r=bytes[offset++]||0;
+            g=bytes[offset++]||0;
+            b=bytes[offset++]||0;
+            a=bytes[offset++]??255;
+
+        }
+
+        else if(format === "BGRA8888") {
+
+            b=bytes[offset++]||0;
+            g=bytes[offset++]||0;
+            r=bytes[offset++]||0;
+            a=bytes[offset++]??255;
+
+        }
+
+        else if(format === "ABGR8888") {
+
+            a=bytes[offset++]??255;
+            b=bytes[offset++]||0;
+            g=bytes[offset++]||0;
+            r=bytes[offset++]||0;
+
+        }
+
+        else if(format === "ARGB8888") {
+
+            a=bytes[offset++]??255;
+            r=bytes[offset++]||0;
+            g=bytes[offset++]||0;
+            b=bytes[offset++]||0;
+
+        }
+
+        else if(
+            format==="RGBA5551" ||
+            format==="BGRA5551" ||
+            format==="ABGR1555" ||
+            format==="ARGB1555" ||
+            format==="RGBA4444" ||
+            format==="BGRA4444" ||
+            format==="ABGR4444" ||
+            format==="ARGB4444"
+        ) {
+
+            let v = read16(bytes,offset,endian);
+
+            offset += 2;
+
+            if(
+                format==="RGBA5551" ||
+                format==="BGRA5551" ||
+                format==="ABGR1555" ||
+                format==="ARGB1555"
+            ) {
+
+                let A = v & 1;
+
+                let c1=(v>>1)&31;
+                let c2=(v>>6)&31;
+                let c3=(v>>11)&31;
+
+                a=A?255:0;
+
+                if(format==="RGBA5551") {
+                    r=expand5(c3);
+                    g=expand5(c2);
+                    b=expand5(c1);
+                }
+
+                else if(format==="BGRA5551") {
+                    b=expand5(c3);
+                    g=expand5(c2);
+                    r=expand5(c1);
+                }
+
+                else if(format==="ABGR1555") {
+                    a=((v>>15)&1)?255:0;
+                    b=expand5((v>>10)&31);
+                    g=expand5((v>>5)&31);
+                    r=expand5(v&31);
+                }
+
+                else if(format==="ARGB1555") {
+                    a=((v>>15)&1)?255:0;
+                    r=expand5((v>>10)&31);
+                    g=expand5((v>>5)&31);
+                    b=expand5(v&31);
+                }
+
+            }
+
+            else {
+
+                let c1=(v>>12)&15;
+                let c2=(v>>8)&15;
+                let c3=(v>>4)&15;
+                let c4=v&15;
+
+                if(format==="RGBA4444") {
+                    r=expand4(c1);
+                    g=expand4(c2);
+                    b=expand4(c3);
+                    a=expand4(c4);
+                }
+
+                else if(format==="BGRA4444") {
+                    b=expand4(c1);
+                    g=expand4(c2);
+                    r=expand4(c3);
+                    a=expand4(c4);
+                }
+
+                else if(format==="ABGR4444") {
+                    a=expand4(c1);
+                    b=expand4(c2);
+                    g=expand4(c3);
+                    r=expand4(c4);
+                }
+
+                else if(format==="ARGB4444") {
+                    a=expand4(c1);
+                    r=expand4(c2);
+                    g=expand4(c3);
+                    b=expand4(c4);
+                }
+
+            }
+
+        }
+
+        else if(format==="LA44") {
+
+            let v=bytes[offset++]||0;
+
+            r=g=b=expand4((v>>4)&15);
+            a=expand4(v&15);
+
+        }
+
+        else if(format==="LA88") {
+
+            let l=bytes[offset++]||0;
+            a=bytes[offset++]??255;
+
+            r=g=b=l;
+
+        }
+
+        else if(format==="IA4") {
+
+            let v=bytes[offset++]||0;
+
+            r=g=b=expand4((v>>4)&15);
+            a=expand4(v&15);
+
+        }
+
+        else if(format==="IA8") {
+
+            let v=bytes[offset++]||0;
+
+            r=g=b=v;
+            a=bytes[offset++]??255;
+
+        }
+
+        else if(format==="IA16") {
+
+            let intensity=bytes[offset++]||0;
+            let alpha=bytes[offset++]??255;
+
+            r=g=b=intensity;
+            a=alpha;
+
+        }
+
+        else if(format==="PAL8") {
+
+            let index=bytes[offset++]||0;
+
+            const c=palette[index];
+
+            r=c[0];
+            g=c[1];
+            b=c[2];
+            a=c[3];
+
+        }
+
+        else if(format==="PAL4") {
+
+            let byte=bytes[Math.floor(offset/2)]||0;
+
+            let index;
+
+            if((offset&1)===0)
+                index=(byte>>4)&15;
+            else
+                index=byte&15;
+
+            offset+=0.5;
+
+            const c=palette[index];
+
+            r=c[0];
+            g=c[1];
+            b=c[2];
+            a=c[3];
+
+        }
+
+        output[dst*4]=r;
+        output[dst*4+1]=g;
+        output[dst*4+2]=b;
+        output[dst*4+3]=a;
+
+    }
+
+    return new ImageData(output,w,h);
+}
+
+
+/* -------------------------------------------------------
+   REFRESH
+------------------------------------------------------- */
+
+function refresh() {
+
+    if(!rawBytes.length) {
+
+        createBlank();
+
+        return;
+    }
+
+    imageData=decodeRAW(rawBytes);
+
+    canvas.width=imageData.width;
+    canvas.height=imageData.height;
+
+    ctx.putImageData(imageData,0,0);
+
+    updateInfo(
+        "RAW",
+        rawBytes.length
+    );
+
+    updateHex(rawBytes);
+
+    status("RAW decoded.");
+}
+
+
+/* -------------------------------------------------------
+   ENCODE RAW
+------------------------------------------------------- */
+
+function encodeRAW() {
+
+    const w=canvas.width;
+    const h=canvas.height;
+
+    const format=document.getElementById("format").value;
+    const endian=document.getElementById("endian").value;
+    const swizzle=document.getElementById("swizzle").value;
+
+    const data=ctx.getImageData(0,0,w,h).data;
+
+    const order=getPixelOrder(w,h,swizzle);
+
+    let out=[];
+
+    let pal4Pending=null;
+
+    for(let p=0;p<order.length;p++) {
+
+        const index=order[p];
+
+        const r=data[index*4];
+        const g=data[index*4+1];
+        const b=data[index*4+2];
+        const a=data[index*4+3];
+
+        if(format==="RGBA8888") {
+
+            out.push(r,g,b,a);
+
+        }
+
+        else if(format==="BGRA8888") {
+
+            out.push(b,g,r,a);
+
+        }
+
+        else if(format==="ABGR8888") {
+
+            out.push(a,b,g,r);
+
+        }
+
+        else if(format==="ARGB8888") {
+
+            out.push(a,r,g,b);
+
+        }
+
+        else if(
+            format==="RGBA5551" ||
+            format==="BGRA5551"
+        ) {
+
+            let c1,c2,c3;
+
+            if(format==="RGBA5551") {
+
+                c1=pack5(b);
+                c2=pack5(g);
+                c3=pack5(r);
+
+            } else {
+
+                c1=pack5(r);
+                c2=pack5(g);
+                c3=pack5(b);
+
+            }
+
+            let v=(c3<<11)|(c2<<6)|(c1<<1)|(a>=128?1:0);
+
+            out.push(...write16(v,endian));
+
+        }
+
+        else if(format==="ABGR1555") {
+
+            let v=
+                ((a>=128?1:0)<<15) |
+                (pack5(b)<<10) |
+                (pack5(g)<<5) |
+                pack5(r);
+
+            out.push(...write16(v,endian));
+
+        }
+
+        else if(format==="ARGB1555") {
+
+            let v=
+                ((a>=128?1:0)<<15) |
+                (pack5(r)<<10) |
+                (pack5(g)<<5) |
+                pack5(b);
+
+            out.push(...write16(v,endian));
+
+        }
+
+        else if(format==="RGBA4444") {
+
+            let v=
+                (pack4(r)<<12) |
+                (pack4(g)<<8) |
+                (pack4(b)<<4) |
+                pack4(a);
+
+            out.push(...write16(v,endian));
+
+        }
+
+        else if(format==="BGRA4444") {
+
+            let v=
+                (pack4(b)<<12) |
+                (pack4(g)<<8) |
+                (pack4(r)<<4) |
+                pack4(a);
+
+            out.push(...write16(v,endian));
+
+        }
+
+        else if(format==="ABGR4444") {
+
+            let v=
+                (pack4(a)<<12) |
+                (pack4(b)<<8) |
+                (pack4(g)<<4) |
+                pack4(r);
+
+            out.push(...write16(v,endian));
+
+        }
+
+        else if(format==="ARGB4444") {
+
+            let v=
+                (pack4(a)<<12) |
+                (pack4(r)<<8) |
+                (pack4(g)<<4) |
+                pack4(b);
+
+            out.push(...write16(v,endian));
+
+        }
+
+        else if(format==="LA44") {
+
+            const l=Math.round(
+                0.299*r+
+                0.587*g+
+                0.114*b
+            );
+
+            out.push(
+                (pack4(l)<<4) |
+                pack4(a)
+            );
+
+        }
+
+        else if(format==="LA88") {
+
+            const l=Math.round(
+                0.299*r+
+                0.587*g+
+                0.114*b
+            );
+
+            out.push(l,a);
+
+        }
+
+        else if(format==="IA4") {
+
+            const l=Math.round(
+                0.299*r+
+                0.587*g+
+                0.114*b
+            );
+
+            out.push(
+                (pack4(l)<<4) |
+                pack4(a)
+            );
+
+        }
+
+        else if(format==="IA8") {
+
+            const l=Math.round(
+                0.299*r+
+                0.587*g+
+                0.114*b
+            );
+
+            out.push(l,a);
+
+        }
+
+        else if(format==="IA16") {
+
+            const l=Math.round(
+                0.299*r+
+                0.587*g+
+                0.114*b
+            );
+
+            out.push(l,a);
+
+        }
+
+        else if(format==="PAL8") {
+
+            out.push(findNearestPalette(r,g,b,a));
+
+        }
+
+        else if(format==="PAL4") {
+
+            let idx=findNearestPalette(r,g,b,a)&15;
+
+            if(pal4Pending===null) {
+
+                pal4Pending=idx<<4;
+
+            } else {
+
+                out.push(
+                    pal4Pending | idx
+                );
+
+                pal4Pending=null;
+
+            }
+
+        }
+
+    }
+
+    if(format==="PAL4" && pal4Pending!==null)
+        out.push(pal4Pending);
+
+    return new Uint8Array(out);
+}
+
+
+/* -------------------------------------------------------
+   PALETTE
+------------------------------------------------------- */
+
+function findNearestPalette(r,g,b,a) {
+
+    let best=0;
+    let bestDist=Infinity;
+
+    for(let i=0;i<palette.length;i++) {
+
+        const c=palette[i];
+
+        const dr=r-c[0];
+        const dg=g-c[1];
+        const db=b-c[2];
+        const da=a-c[3];
+
+        const d=
+            dr*dr+
+            dg*dg+
+            db*db+
+            da*da;
+
+        if(d<bestDist) {
+
+            bestDist=d;
+            best=i;
+
+        }
+
+    }
+
+    return best;
+}
+
+
+function setPaletteColor() {
+
+    let index=
+        Number(document.getElementById("paletteIndex").value);
+
+    const hex=
+        document.getElementById("paletteColor").value;
+
+    const r=parseInt(hex.substr(1,2),16);
+    const g=parseInt(hex.substr(3,2),16);
+    const b=parseInt(hex.substr(5,2),16);
+
+    palette[index]=[
+        r,g,b,255
+    ];
+
+    drawPalette();
+
+    if(
+        document.getElementById("format").value==="PAL4" ||
+        document.getElementById("format").value==="PAL8"
+    ) {
+        refresh();
+    }
+
+}
+
+
+function drawPalette() {
+
+    const div=document.getElementById("palette");
+
+    div.innerHTML="";
+
+    for(let i=0;i<256;i++) {
+
+        const c=palette[i];
+
+        const el=document.createElement("div");
+
+        el.className="paletteColor";
+
+        el.title=
+            i+
+            ": rgb("+
+            c[0]+","+
+            c[1]+","+
+            c[2]+")";
+
+        el.style.backgroundColor=
+            "rgba("+
+            c[0]+","+
+            c[1]+","+
+            c[2]+","+
+            c[3]/255+
+            ")";
+
+        el.onclick=function() {
+
+            document.getElementById("paletteIndex").value=i;
+
+            document.getElementById("paletteColor").value=
+                "#" +
+                c[0].toString(16).padStart(2,"0")+
+                c[1].toString(16).padStart(2,"0")+
+                c[2].toString(16).padStart(2,"0");
+
+        };
+
+        div.appendChild(el);
+
+    }
+
+}
+
+
+/* -------------------------------------------------------
+   EXPORT
+------------------------------------------------------- */
+
+function exportRAW() {
+
+    const data=encodeRAW();
+
+    downloadBlob(
+        new Blob([data]),
+        "image.raw"
+    );
+
+    rawBytes=data;
+
+    updateHex(data);
+
+    status(
+        "RAW exported: "+
+        data.length+
+        " bytes."
+    );
+}
+
+
+function exportPNG() {
+
+    canvas.toBlob(function(blob) {
+
+        downloadBlob(
+            blob,
+            "image.png"
+        );
+
+        status("PNG exported.");
+
+    },"image/png");
+
+}
+
+
+function downloadBlob(blob,name) {
+
+    const url=
+        URL.createObjectURL(blob);
+
+    const a=document.createElement("a");
+
+    a.href=url;
+    a.download=name;
+
+    document.body.appendChild(a);
+
+    a.click();
+
+    a.remove();
+
+    URL.revokeObjectURL(url);
+}
+
+
+/* -------------------------------------------------------
+   EDITING
+------------------------------------------------------- */
+
+function flipH() {
+
+    const w=canvas.width;
+    const h=canvas.height;
+
+    const src=ctx.getImageData(0,0,w,h);
+
+    const dst=ctx.createImageData(w,h);
+
+    for(let y=0;y<h;y++) {
+
+        for(let x=0;x<w;x++) {
+
+            const s=(y*w+x)*4;
+            const d=(y*w+(w-1-x))*4;
+
+            for(let k=0;k<4;k++)
+                dst.data[d+k]=src.data[s+k];
+
+        }
+
+    }
+
+    ctx.putImageData(dst,0,0);
+
+}
+
+
+function flipV() {
+
+    const w=canvas.width;
+    const h=canvas.height;
+
+    const src=ctx.getImageData(0,0,w,h);
+
+    const dst=ctx.createImageData(w,h);
+
+    for(let y=0;y<h;y++) {
+
+        for(let x=0;x<w;x++) {
+
+            const s=(y*w+x)*4;
+            const d=((h-1-y)*w+x)*4;
+
+            for(let k=0;k<4;k++)
+                dst.data[d+k]=src.data[s+k];
+
+        }
+
+    }
+
+    ctx.putImageData(dst,0,0);
+
+}
+
+
+function rotate90() {
+
+    const oldW=canvas.width;
+    const oldH=canvas.height;
+
+    const src=ctx.getImageData(
+        0,0,oldW,oldH
+    );
+
+    canvas.width=oldH;
+    canvas.height=oldW;
+
+    const dst=ctx.createImageData(
+        oldH,
+        oldW
+    );
+
+    for(let y=0;y<oldH;y++) {
+
+        for(let x=0;x<oldW;x++) {
+
+            const s=(y*oldW+x)*4;
+
+            const nx=oldH-1-y;
+            const ny=x;
+
+            const d=(ny*oldH+nx)*4;
+
+            for(let k=0;k<4;k++)
+                dst.data[d+k]=src.data[s+k];
+
+        }
+
+    }
+
+    ctx.putImageData(dst,0,0);
+
+    document.getElementById("width").value=
+        canvas.width;
+
+    document.getElementById("height").value=
+        canvas.height;
+
+}
+
+
+function invert() {
+
+    const data=
+        ctx.getImageData(
+            0,0,
+            canvas.width,
+            canvas.height
+        );
+
+    for(let i=0;i<data.data.length;i+=4) {
+
+        data.data[i]=255-data.data[i];
+        data.data[i+1]=255-data.data[i+1];
+        data.data[i+2]=255-data.data[i+2];
+
+    }
+
+    ctx.putImageData(data,0,0);
+
+}
+
+
+function grayscale() {
+
+    const data=
+        ctx.getImageData(
+            0,0,
+            canvas.width,
+            canvas.height
+        );
+
+    for(let i=0;i<data.data.length;i+=4) {
+
+        const l=Math.round(
+            0.299*data.data[i]+
+            0.587*data.data[i+1]+
+            0.114*data.data[i+2]
+        );
+
+        data.data[i]=l;
+        data.data[i+1]=l;
+        data.data[i+2]=l;
+
+    }
+
+    ctx.putImageData(data,0,0);
+
+}
+
+
+/* -------------------------------------------------------
+   PAINT
+------------------------------------------------------- */
+
+function enablePaint() {
+
+    paintMode=!paintMode;
+
+    status(
+        paintMode ?
+        "Paint Mode enabled." :
+        "Paint Mode disabled."
+    );
+
+}
+
+
+canvas.addEventListener("click",function(e) {
+
+    if(!paintMode)
+        return;
+
+    const rect=canvas.getBoundingClientRect();
+
+    const zoom=
+        Number(document.getElementById("zoom").value);
+
+    const x=Math.floor(
+        (e.clientX-rect.left)*
+        canvas.width/
+        rect.width
+    );
+
+    const y=Math.floor(
+        (e.clientY-rect.top)*
+        canvas.height/
+        rect.height
+    );
+
+    if(
+        x<0 ||
+        y<0 ||
+        x>=canvas.width ||
+        y>=canvas.height
+    )
+        return;
+
+    const hex=
+        document.getElementById("pixelColor").value;
+
+    const r=parseInt(hex.substr(1,2),16);
+    const g=parseInt(hex.substr(3,2),16);
+    const b=parseInt(hex.substr(5,2),16);
+
+    const a=
+        Number(document.getElementById("pixelAlpha").value);
+
+    const p=ctx.getImageData(
+        x,y,1,1
+    );
+
+    p.data[0]=r;
+    p.data[1]=g;
+    p.data[2]=b;
+    p.data[3]=a;
+
+    ctx.putImageData(p,x,y);
+
+});
+
+
+/* -------------------------------------------------------
+   ZOOM
+------------------------------------------------------- */
+
+document.getElementById("zoom")
+.addEventListener("input",function() {
+
+    const z=Number(this.value);
+
+    canvas.style.width=
+        canvas.width*z+"px";
+
+    canvas.style.height=
+        canvas.height*z+"px";
+
+});
+
+
+/* -------------------------------------------------------
+   CHECKERBOARD
+------------------------------------------------------- */
+
+document.getElementById("checker")
+.addEventListener("change",function() {
+
+    const viewer=document.getElementById("viewer");
+
+    if(this.checked) {
+
+        viewer.style.backgroundImage=
+        `
+        linear-gradient(45deg,#303030 25%,transparent 25%),
+        linear-gradient(-45deg,#303030 25%,transparent 25%),
+        linear-gradient(45deg,transparent 75%,#303030 75%),
+        linear-gradient(-45deg,transparent 75%,#303030 75%)
+        `;
+
+    } else {
+
+        viewer.style.backgroundImage="none";
+        viewer.style.backgroundColor="#252525";
+
+    }
+
+});
+
+
+/* -------------------------------------------------------
+   RESET
+------------------------------------------------------- */
+
+function resetImage() {
+
+    if(!originalImage)
+        return;
+
+    canvas.width=originalImage.width;
+    canvas.height=originalImage.height;
+
+    ctx.putImageData(
+        new ImageData(
+            new Uint8ClampedArray(
+                originalImage.data
+            ),
+            originalImage.width,
+            originalImage.height
+        ),
+        0,
+        0
+    );
+
+    status("Image reset.");
+
+}
+
+
+/* -------------------------------------------------------
+   INFORMATION
+------------------------------------------------------- */
+
+function updateInfo(name,size) {
+
+    const w=canvas.width;
+    const h=canvas.height;
+
+    const format=
+        document.getElementById("format").value;
+
+    const endian=
+        document.getElementById("endian").value;
+
+    const swizzle=
+        document.getElementById("swizzle").value;
+
+    const bpp=bytesPerPixel(format);
+
+    document.getElementById("info").textContent=
+
+        "File: "+name+"\n"+
+        "File Size: "+size+" bytes\n\n"+
+        "Width: "+w+"\n"+
+        "Height: "+h+"\n"+
+        "Pixels: "+(w*h)+"\n\n"+
+        "Format: "+format+"\n"+
+        "Bytes/Pixel: "+bpp+"\n"+
+        "Endian: "+endian+"\n"+
+        "Swizzle: "+swizzle+"\n\n"+
+        "Expected RAW Size:\n"+
+        (w*h*bpp)+" bytes";
+
+}
+
+
+function updateHex(bytes) {
+
+    let text="";
+
+    const limit=Math.min(bytes.length,4096);
+
+    for(let i=0;i<limit;i+=16) {
+
+        let line=
+            i.toString(16)
+            .padStart(8,"0")
+            +"  ";
+
+        let ascii="";
+
+        for(let j=0;j<16;j++) {
+
+            if(i+j<limit) {
+
+                const v=bytes[i+j];
+
+                line+=
+                    v.toString(16)
+                    .padStart(2,"0")
+                    +" ";
+
+                ascii+=
+                    v>=32 && v<127 ?
+                    String.fromCharCode(v) :
+                    ".";
+
+            } else {
+
+                line+="   ";
+                ascii+=" ";
+
+            }
+
+        }
+
+        text+=
+            line+
+            " | "+
+            ascii+
+            "\n";
+
+    }
+
+    if(bytes.length>4096)
+        text+="\n... truncated ...";
+
+    document.getElementById("hex").value=text;
+
+}
+
+
+/* -------------------------------------------------------
+   STATUS
+------------------------------------------------------- */
+
+function status(text) {
+
+    document.getElementById("status")
+    .textContent=text;
+
+}
+
+
+/* -------------------------------------------------------
+   DRAG AND DROP
+------------------------------------------------------- */
+
+const drop=
+    document.getElementById("drop");
+
+drop.addEventListener("dragover",function(e) {
+
+    e.preventDefault();
+
+    drop.classList.add("drag");
+
+});
+
+
+drop.addEventListener("dragleave",function() {
+
+    drop.classList.remove("drag");
+
+});
+
+
+drop.addEventListener("drop",function(e) {
+
+    e.preventDefault();
+
+    drop.classList.remove("drag");
+
+    const files=e.dataTransfer.files;
+
+    if(!files.length)
+        return;
+
+    const file=files[0];
+
+    const reader=new FileReader();
+
+    reader.onload=function(ev) {
+
+        rawBytes=
+            new Uint8Array(
+                ev.target.result
+            );
+
+        refresh();
+
+        updateInfo(
+            file.name,
+            rawBytes.length
+        );
+
+    };
+
+    reader.readAsArrayBuffer(file);
+
+});
+
+
+/* -------------------------------------------------------
+   FORMAT CHANGE
+------------------------------------------------------- */
+
+document.getElementById("format")
+.addEventListener("change",function() {
+
+    updateInfo(
+        "Current",
+        rawBytes.length
+    );
+
+});
+
+
+/* -------------------------------------------------------
+   INITIALIZE
+------------------------------------------------------- */
+
+drawPalette();
+
+createBlank();
+
+</script>
+
+</body>
+</html>
